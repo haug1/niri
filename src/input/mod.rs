@@ -5071,7 +5071,7 @@ impl Niri {
     ///
     /// Returns `None` if the reference doesn't match any workspace.
     fn resolve_workspace_reference(
-        &self,
+        &mut self,
         reference: WorkspaceReference,
     ) -> Option<(Option<Output>, usize)> {
         let (mut output, index) = self.find_output_and_workspace_index(reference)?;

@@ -2397,7 +2397,7 @@ impl<W: LayoutElement> Layout<W> {
             let Some(workspace) = self.active_workspace_mut() else {
                 return;
             };
-            workspace.move_down()
+            workspace.move_down(true)
         };
         if moved {
             return;
@@ -2411,7 +2411,7 @@ impl<W: LayoutElement> Layout<W> {
             let Some(workspace) = self.active_workspace_mut() else {
                 return;
             };
-            workspace.move_up()
+            workspace.move_up(true)
         };
         if moved {
             return;
