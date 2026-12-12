@@ -1,0 +1,77 @@
+name: Nix update
+
+on:
+  pull_request:
+    branches: [feat/global-workspace-indices-rb]
+    paths:
+      - flake.lock
+      - flake.nix
+      - .github/scripts/nix-*.sh
+      - .github/workflows/nix-update.yml
+      - .github/dependabot.yml
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.repository == 'haug1/niri'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Restrict Dependabot to a nixpkgs refresh
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        run: bash .github/scripts/nix-guard.sh HEAD^1 HEAD
+
+      # The debug tests and release build share this runner.
+      - uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          dotnet: false
+          large-packages: false
+
+      - uses: cachix/install-nix-action@v31
+
+      - name: Check the flake, release binary and NixOS Mesa compatibility
+        run: bash .github/scripts/nix-smoke.sh
+
+  merge:
+    needs: smoke
+    if: >-
+      github.repository == 'haug1/niri' &&
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.changed_files == 1 &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - name: Merge only the tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" |
+            jq -e --arg base "$GITHUB_BASE_REF" --arg sha "$BASE_SHA" '
+              .state == "open" and (.draft | not) and
+              .base.ref == $base and .base.sha == $sha and .changed_files == 1'
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/pulls/$PR/merge" \
+            -f sha="$HEAD_SHA" -f merge_method=squash |
+            jq -e '.merged == true'
+
+      # GITHUB_TOKEN merges don't trigger the usual push workflow. Build the
+      # merged revision because Niri embeds the commit in its store path.
+      - name: Trigger the existing Cachix build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run cachix.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_BASE_REF"
