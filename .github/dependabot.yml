@@ -22,3 +22,12 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+
+  # GitHub reads this schedule from the fork's default branch.
+  - package-ecosystem: "nix"
+    directory: "/"
+    target-branch: "feat/global-workspace-indices-rb"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
